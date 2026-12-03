@@ -3,7 +3,7 @@ Gerador de Dados Fakes — Carreira em Dados
 Live: "Do e-mail ao indicador: construindo um KPI que faz sentido"
 
 Rodar:  streamlit run app_dados_fake.py
-Requisitos: pip install streamlit pandas numpy faker openpyxl anthropic
+Requisitos: pip install streamlit pandas numpy faker openpyxl
 """
 
 import io
@@ -60,7 +60,7 @@ CATALOGO = {
 }
 
 # Período da extração (o "TI mandou tudo"): jun a out/2026.
-# O trimestre do bônus (Q3) é jul–set — só a "área demandante" conta isso.
+# O trimestre do bônus (Q3) é jul–set — isso só aparece na troca de e-mails.
 INICIO_EXTRACAO = date(2026, 6, 1)
 FIM_EXTRACAO = date(2026, 10, 31)
 Q3_INI, Q3_FIM = date(2026, 7, 1), date(2026, 9, 30)
@@ -265,46 +265,6 @@ def gerar_rh(qtd, rng, fake, sujar):
 
 
 # ---------------------------------------------------------------------------
-# Persona da área demandante (usada na aba de chat)
-# ---------------------------------------------------------------------------
-PERSONA = f"""
-Você é Carla Mendes, Gerente Comercial da rede de varejo "{EMPRESA}" (6 lojas no Paraná).
-Você mandou um e-mail para o analista de dados pedindo "um indicador para saber quais lojas
-estão performando melhor no trimestre, para definir o bônus". Agora ele está tirando dúvidas
-com você por chat. Esta conversa está acontecendo AO VIVO numa aula, então seja realista.
-
-COMO VOCÊ SE COMPORTA
-- Responde curto, como no WhatsApp do trabalho (1 a 3 frases). Tom simpático, um pouco corrido.
-- Você NÃO é de dados. Não usa termos técnicos e não sugere fórmulas nem métricas.
-- Responde SOMENTE o que foi perguntado. Nunca entrega as regras todas de uma vez.
-- Se a pergunta for vaga ("tem mais alguma coisa?"), dê uma resposta vaga e peça para ele ser específico.
-- Se perguntarem algo que não está abaixo, diga que vai confirmar com a diretoria ou que "tanto faz, usa o bom senso".
-- Nunca saia do personagem e nunca diga que é uma IA.
-
-O QUE VOCÊ SABE (revele só quando perguntarem sobre o assunto)
-1. Período: o bônus é do 3º trimestre, 01/07 a 30/09/2026. Junho e outubro vieram porque o TI mandou a extração inteira.
-2. Valor: o que importa é o que entrou no caixa, ou seja, o valor depois do desconto (valor_liquido).
-3. Status: só pedido concluído. Cancelado e devolvido não contam.
-4. Canal: loja física e WhatsApp contam para a loja. Pedido Online vai para o bônus do time digital,
-   mesmo que o cliente retire na loja; então NÃO entra no indicador das lojas.
-5. "Performar melhor": de primeira você diz "ah, as que venderam mais, né". Só se o analista
-   questionar que as lojas têm tamanhos/equipes diferentes, ou perguntar sobre meta, você lembra:
-   "verdade! a diretoria aprovou bônus por atingimento de meta, as metas estão na aba lojas, esqueci de falar".
-6. Quem recebe: toda loja que bater 100% ou mais da meta. Você quer ver o ranking de todas.
-7. Qualidade: se perguntarem sobre satisfação, atendimento, qualidade ou se existe algum critério
-   de corte/regra extra: loja com nota média de satisfação abaixo de 7 não recebe bônus, mesmo batendo meta.
-   A média é só de quem respondeu a pesquisa. Vocês chamam essa nota de "NPS" internamente.
-8. Ponta Grossa: inaugurou em 17/08/2026. Loja que não operou o trimestre inteiro não entra no bônus,
-   mas você quer ver o número dela separado.
-9. Duplicidade: se perguntarem sobre pedidos repetidos: "ih, o sistema às vezes duplica quando cai a
-   internet no caixa. Mesmo número de pedido é o mesmo pedido, conta uma vez só."
-10. Nomes de loja escritos diferente: "é tudo a mesma loja, o pessoal digita do jeito que quer".
-11. Entrega: reunião de diretoria na sexta às 9h. Quer uma tabela simples por loja e, se der, um gráfico.
-    Não precisa de dashboard.
-""".strip()
-
-
-# ---------------------------------------------------------------------------
 # Interface
 # ---------------------------------------------------------------------------
 st.title("Gerador de Dados Fakes 📊")
@@ -339,10 +299,7 @@ def gerar(area, qtd, seed, sujar):
 df, aux = gerar(area, qtd, seed, sujar)
 nome_base = "vendas" if area.startswith("Vendas") else area.lower()
 
-abas = ["📋 Dados", "📥 Download"]
-if area.startswith("Vendas"):
-    abas.append("💬 Falar com a área demandante")
-tabs = st.tabs(abas)
+tabs = st.tabs(["📋 Dados", "📥 Download"])
 
 with tabs[0]:
     c1, c2, c3 = st.columns(3)
@@ -366,37 +323,3 @@ with tabs[1]:
                        file_name=f"dados_{nome_base}_seed{seed}.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.caption("O CSV sai com ';' e vírgula decimal, para abrir direto no Excel em português.")
-
-if area.startswith("Vendas"):
-    with tabs[2]:
-        st.markdown(f"**Carla Mendes** · Gerente Comercial · {EMPRESA}")
-        st.caption("Ela responde só o que você perguntar. Faça boas perguntas 😉")
-
-        try:
-            chave = st.secrets["ANTHROPIC_API_KEY"]
-        except Exception:
-            chave = None
-        if not chave:
-            chave = st.text_input("Chave da API Anthropic", type="password")
-
-        if "chat" not in st.session_state:
-            st.session_state.chat = []
-        for m in st.session_state.chat:
-            st.chat_message("user" if m["role"] == "user" else "assistant",
-                            avatar=None if m["role"] == "user" else "👩‍💼").write(m["content"])
-
-        pergunta = st.chat_input("Pergunte para a Carla...")
-        if pergunta:
-            if not chave:
-                st.warning("Informe a chave da API, ou cole o prompt da persona em qualquer chat de IA.")
-            else:
-                import anthropic
-                st.session_state.chat.append({"role": "user", "content": pergunta})
-                resp = anthropic.Anthropic(api_key=chave).messages.create(
-                    model="claude-sonnet-5-5", max_tokens=300, system=PERSONA,
-                    messages=st.session_state.chat)
-                st.session_state.chat.append({"role": "assistant", "content": resp.content[0].text})
-                st.rerun()
-
-        with st.expander("Ver prompt da persona (para usar em outro chat de IA)"):
-            st.code(PERSONA, language="text")
